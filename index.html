@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>小豆邀请码聚合</title>
+<style>
+:root{--bg:#f3f6f4;--card:#fff;--ink:#17211a;--muted:#657168;--line:#dce5df;--green:#137a43;--green2:#e8f7ee;--amber:#8a5a00;--red:#a33}
+@media(prefers-color-scheme:dark){:root{--bg:#101512;--card:#19211c;--ink:#eef5ef;--muted:#a6b2a9;--line:#334139;--green:#66d58f;--green2:#173b25;--amber:#f1c76a;--red:#f0a0a0}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}main{max-width:900px;margin:auto;padding:24px 16px 50px}.hero{background:linear-gradient(135deg,#103c24,#176d3d);color:#fff;border-radius:22px;padding:26px;box-shadow:0 16px 40px #1234}.hero h1{margin:0 0 8px;font-size:clamp(1.65rem,5vw,2.4rem)}.hero p{margin:0;color:#dcefe3}.notice{margin:14px 0;padding:13px 16px;border:1px solid #ead28c;border-radius:14px;color:var(--amber);background:color-mix(in srgb,var(--card) 88%,#ffe6a0)}.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:16px 0}.bar span{color:var(--muted);font-size:.9rem}button{appearance:none;border:0;border-radius:999px;background:var(--green);color:var(--card);padding:10px 17px;font:inherit;font-weight:700;cursor:pointer;min-height:42px}button.secondary{background:var(--card);color:var(--ink);border:1px solid var(--line)}button:disabled{opacity:.55;cursor:wait}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}.stat,.card{background:var(--card);border:1px solid var(--line);border-radius:16px}.stat{padding:14px}.stat b{display:block;font-size:1.45rem}.stat span{color:var(--muted);font-size:.82rem}.list{display:grid;gap:11px}.card{padding:16px;display:grid;grid-template-columns:1fr auto;gap:10px 14px}.code{font:800 1.45rem ui-monospace,Consolas,monospace;letter-spacing:.06em}.meta,.source{color:var(--muted);font-size:.85rem}.badge{display:inline-block;border-radius:999px;padding:2px 9px;margin-left:7px;background:var(--green2);color:var(--green);font-size:.76rem;font-weight:700}.badge.old{background:var(--bg);color:var(--muted)}.badge.used{background:color-mix(in srgb,var(--card) 85%,#e99);color:var(--red)}.actions{display:flex;gap:7px;align-items:center}.actions button{padding:7px 12px;min-height:36px;font-size:.86rem}a{color:var(--green)}.empty{padding:34px 20px;text-align:center;background:var(--card);border:1px dashed var(--line);border-radius:16px;color:var(--muted)}footer{margin-top:24px;color:var(--muted);font-size:.82rem;text-align:center}@media(max-width:620px){main{padding:12px 10px 35px}.hero{padding:19px;border-radius:17px}.stats{gap:7px}.stat{padding:10px}.stat b{font-size:1.15rem}.card{grid-template-columns:1fr}.actions{justify-content:flex-start}.code{font-size:1.25rem}}
+</style>
+</head>
+<body>
+<main>
+<header class="hero"><h1>小豆邀请码聚合</h1><p>自动读取公开分享来源，按邀请码去重。页面打开期间每 5 分钟刷新一次。</p></header>
+<div class="notice">这不是官方页面。“可能可用”仅是公开数据源标记，未经官方验证；邀请码可能已被使用或失效，请以小程序／App 页面提示为准。</div>
+<section class="stats" aria-label="统计">
+<div class="stat"><b id="newAvailable">—</b><span>最近 24 小时可能可用</span></div>
+<div class="stat"><b id="newTotal">—</b><span>最近 24 小时公开收录</span></div>
+<div class="stat"><b id="allTotal">—</b><span>去重后全部收录</span></div>
+</section>
+<div class="bar"><button id="refresh">立即刷新</button><button id="toggle" class="secondary">显示历史收录</button><span id="status">尚未加载</span></div>
+<section id="list" class="list" aria-live="polite"><div class="empty">正在读取公开数据源……</div></section>
+<footer>邀请码需在小豆 App 内按页面提示使用。本页不生成、不预测、不验证邀请码。</footer>
+</main>
+<script>
+const SOURCES=[
+{name:"我的补充",url:"./codes.json"},
+{name:"原站",url:"https://good1uck.github.io/xiaodou-codes/codes.json"},
+{name:"派派",url:"https://paipiange.github.io/xiaodou-codes/codes.json"},
+{name:"tranger",url:"https://raw.githubusercontent.com/tranger1234/xiaodou-invite-codes/main/data.json"}
+];
+let items=[],showHistory=false,seconds=300,busy=false;
+const $=id=>document.getElementById(id);
+function esc(value){return String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));}
+function safeUrl(value){return /^https:\/\//i.test(String(value||""))?String(value):"";}
+function normalize(raw,source){
+ const code=String(raw.code||"").trim().toUpperCase();if(!code)return null;
+ let date=raw.postedAtUtc?new Date(raw.postedAtUtc):(raw.foundAt?new Date(Number(raw.foundAt)):null);
+ if(date&&Number.isNaN(date.getTime()))date=null;
+ const status=raw.status||"unknown";
+ return {code,source,author:raw.author||raw.sourceName||"公开分享",postedAt:raw.postedAt||(date?date.toLocaleString("zh-CN",{hour12:false}):"时间未知"),date:date?date.getTime():0,status,replyCount:raw.replyCount,url:safeUrl(raw.postUrl||raw.sourceUrl||raw.officialUrl)};
+}
+function isPossible(item){return item.status==="maybe_available"&&(item.replyCount==null||Number(item.replyCount)===0);}
+function isRecent(item){return item.date&&Date.now()-item.date<=86400000&&Date.now()-item.date>=-3600000;}
+async function readSource(src){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+ try{
+  const response=await fetch(src.url+(src.url.includes("?")?"&":"?")+"t="+Date.now(),{cache:"no-store",signal:controller.signal});
+  if(!response.ok)throw new Error("HTTP "+response.status);
+  const data=await response.json();
+  return (Array.isArray(data.codes)?data.codes:[]).map(raw=>normalize(raw,src.name)).filter(Boolean);
+ }finally{clearTimeout(timer);}
+}
+async function refresh(){
+ if(busy)return;busy=true;$("refresh").disabled=true;$("status").textContent="正在刷新……";
+ const results=await Promise.allSettled(SOURCES.map(readSource));
+ const merged=new Map();let succeeded=0;
+ results.forEach(result=>{if(result.status!=="fulfilled")return;succeeded++;result.value.forEach(item=>{
+  const old=merged.get(item.code);
+  if(!old||item.date>old.date||(isPossible(item)&&!isPossible(old)))merged.set(item.code,item);
+ });});
+ if(succeeded){
+  items=[...merged.values()].sort((a,b)=>b.date-a.date);
+  $("status").textContent="更新于 "+new Date().toLocaleTimeString("zh-CN",{hour12:false})+" · 成功读取 "+succeeded+"/"+SOURCES.length+" 个来源";
+ }else{$("status").textContent="全部数据源读取失败，请稍后重试";}
+ seconds=300;busy=false;$("refresh").disabled=false;render();
+}
+function render(){
+ const recent=items.filter(isRecent),visible=items.filter(item=>showHistory||isRecent(item));
+ $("newAvailable").textContent=recent.filter(isPossible).length;
+ $("newTotal").textContent=recent.length;$("allTotal").textContent=items.length;
+ $("toggle").textContent=showHistory?"只看最近 24 小时":"显示历史收录";
+ if(!visible.length){$("list").innerHTML='<div class="empty">暂无最近 24 小时的公开新码。可以查看历史收录，但旧码很可能已经失效。</div>';return;}
+ $("list").innerHTML=visible.slice(0,100).map(item=>{
+  const possible=isPossible(item),recent=isRecent(item);
+  const badge=possible?'<span class="badge">可能可用 · 未验证</span>':item.status==="unknown"?'<span class="badge old">来源未标状态</span>':'<span class="badge used">可能已使用</span>';
+  const old=recent?"":'<span class="badge old">历史收录</span>';
+  const link=item.url?' · <a href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">查看来源</a>':"";
+  return '<article class="card"><div><div><span class="code">'+esc(item.code)+'</span>'+badge+old+'</div><div class="meta">'+esc(item.postedAt)+'</div><div class="source">来源：'+esc(item.source)+' · '+esc(item.author)+link+'</div></div><div class="actions"><button class="secondary" data-copy="'+esc(item.code)+'">复制</button></div></article>';
+ }).join("");
+}
+$("refresh").addEventListener("click",refresh);
+$("toggle").addEventListener("click",()=>{showHistory=!showHistory;render();});
+$("list").addEventListener("click",async event=>{
+ const button=event.target.closest("button[data-copy]");if(!button)return;
+ const code=button.dataset.copy;
+ try{await navigator.clipboard.writeText(code);}catch(e){const area=document.createElement("textarea");area.value=code;document.body.appendChild(area);area.select();document.execCommand("copy");area.remove();}
+ button.textContent="已复制";setTimeout(()=>button.textContent="复制",1400);
+});
+setInterval(()=>{seconds--;if(seconds<=0){refresh();return;}if(!busy)$("status").textContent="距自动刷新约 "+Math.ceil(seconds/60)+" 分钟";},1000);
+refresh();
+</script>
+</body>
+</html>
